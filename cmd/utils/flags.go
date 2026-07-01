@@ -989,7 +989,7 @@ var (
 	OnlySmtV2 = cli.BoolFlag{
 		Name:  "zkevm.only-smt-v2",
 		Usage: "Only use SMT v2 for state changes",
-		Value: true,
+		Value: false,
 	}
 	ForcePMTInterhashesRegenOnRestart = cli.BoolFlag{
 		Name:  "zkevm.force-pmt-interhashes-regen-on-restart",

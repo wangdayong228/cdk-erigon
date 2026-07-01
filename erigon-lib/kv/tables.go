@@ -18,6 +18,7 @@ package kv
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -975,7 +976,7 @@ func sortBuckets() {
 }
 
 func init() {
-	fmt.Println("[cdk-erigon-lib] timestamp 2024-03-12:16:34")
+	fmt.Fprintln(os.Stderr, "[cdk-erigon-lib] timestamp 2024-03-12:16:34")
 	reinit()
 }
 

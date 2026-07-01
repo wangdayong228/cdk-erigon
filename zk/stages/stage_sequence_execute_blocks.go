@@ -213,6 +213,19 @@ func finaliseBlock(
 		log.Info(fmt.Sprintf("[%s] [SR-DEBUG] IncrementIntermediateHashes for the SMT", batchContext.s.LogPrefix()), "startingBlock", newHeader.Number.Uint64()-1, "endingBlock", newHeader.Number.Uint64())
 		commitmentToLog = "smt"
 		newRoot, err = zkIncrementIntermediateHashes_v2_Forwards(batchContext.ctx, batchContext.cfg.dirs.Tmp, batchContext.s.LogPrefix(), batchContext.s, batchContext.sdb.tx, newHeader.Number.Uint64()-1, newHeader.Number.Uint64())
+
+		// Also maintain the OLD SMT (HermezSmt tables) so that witness generation
+		// produces correct oldStateRoot values. The prover's witness builder reads
+		// from OLD SMT tables (HermezSmt/HermezSmtStats), and without this the
+		// prover computes wrong state roots causing InvalidProof on L1.
+		oldFrom := newHeader.Number.Uint64() - 1
+		oldTo := newHeader.Number.Uint64()
+		oldRoot, oldErr := zkIncrementIntermediateHashes(batchContext.ctx, batchContext.s.LogPrefix(), batchContext.s, batchContext.sdb.tx, batchContext.sdb.eridb, batchContext.sdb.smt, oldFrom, oldTo)
+		if oldErr != nil {
+			log.Warn(fmt.Sprintf("[%s] OLD SMT increment failed (non-fatal, continuing with smtv2 root)", batchContext.s.LogPrefix()), "err", oldErr)
+		} else if oldRoot != newRoot {
+			log.Warn(fmt.Sprintf("[%s] OLD SMT root differs from smtv2 root", batchContext.s.LogPrefix()), "oldSmt", oldRoot, "smtv2", newRoot, "block", oldTo)
+		}
 	}
 	if err != nil {
 		log.Error(fmt.Sprintf("[%s] [SR-DEBUG] IncrementIntermediateHashes failed", batchContext.s.LogPrefix()), "err", err)

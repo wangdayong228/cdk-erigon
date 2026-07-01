@@ -4,13 +4,17 @@ import (
 	"context"
 	"fmt"
 
+	libcommon "github.com/erigontech/erigon-lib/common"
 	"github.com/erigontech/erigon-lib/log/v3"
 	"github.com/erigontech/erigon/core/rawdb"
+	"github.com/erigontech/erigon/core/state"
+	accounts2 "github.com/erigontech/erigon/core/types/accounts"
 	"github.com/erigontech/erigon/eth/stagedsync"
 	"github.com/erigontech/erigon/eth/stagedsync/stages"
 	"github.com/erigontech/erigon/zk/datastream/server"
 	verifier "github.com/erigontech/erigon/zk/legacy_executor_verifier"
 	"github.com/erigontech/erigon/zk/utils"
+	"github.com/holiman/uint256"
 )
 
 type SequencerBatchStreamWriter struct {
@@ -88,6 +92,16 @@ func (sbc *SequencerBatchStreamWriter) writeBlockDetailsToDatastream(verifiedBun
 
 			if err := sbc.streamServer.WriteBlockWithBatchStartToStream(sbc.logPrefix, sbc.sdb.tx, sbc.sdb.hermezDb, request.ForkId, request.BatchNumber, previousBlockBatchNumber, *previousBlock, *block); err != nil {
 				return checkedVerifierBundles, err
+			}
+
+			// 写入 executor 返回的 LocalExitRoot 到 GER_MANAGER_ADDRESS 的存储槽 1
+			if response.ExecutorResponse != nil && len(response.ExecutorResponse.GetNewLocalExitRoot()) > 0 {
+				localExitRoot := libcommon.BytesToHash(response.ExecutorResponse.GetNewLocalExitRoot())
+				if err := writeLocalExitRootToState(sbc.sdb, request.GetLastBlockNumber(), localExitRoot); err != nil {
+					log.Warn("Failed to write LocalExitRoot to state", "blockNumber", request.GetLastBlockNumber(), "err", err)
+				} else {
+					log.Info("Successfully wrote LocalExitRoot to state", "blockNumber", request.GetLastBlockNumber(), "localExitRoot", localExitRoot)
+				}
 			}
 
 			if err = stages.SaveStageProgress(sbc.sdb.tx, stages.DataStream, block.NumberU64()); err != nil {
@@ -172,4 +186,42 @@ func finalizeLastBatchInDatastream(batchContext *BatchContext, batchToClose, blo
 		return err
 	}
 	return nil
+}
+
+// writeLocalExitRootToState 将 LocalExitRoot 写入 GER_MANAGER_ADDRESS 的存储槽 1
+func writeLocalExitRootToState(sdb *stageDb, blockNumber uint64, localExitRoot libcommon.Hash) error {
+	ctx := context.Background()
+	logPrefix := "writeLocalExitRootToState"
+
+	// 使用 SMT 来更新状态，确保变更被记录到变更集中
+	// 准备账户变更（如果账户不存在则创建）
+	accChanges := make(map[libcommon.Address]*accounts2.Account)
+	codeChanges := make(map[libcommon.Address]string)
+	storageChanges := make(map[libcommon.Address]map[string]string)
+
+	// 检查 GER_MANAGER_ADDRESS 是否存在 - 通过读取账户来判断
+	_, err := sdb.stateReader.ReadAccountData(state.GER_MANAGER_ADDRESS)
+	if err != nil {
+		return err
+	}
+
+	// 添加存储变更
+	if storageChanges[state.GER_MANAGER_ADDRESS] == nil {
+		storageChanges[state.GER_MANAGER_ADDRESS] = make(map[string]string)
+	}
+	storageChanges[state.GER_MANAGER_ADDRESS][state.GLOBAL_EXIT_ROOT_POS_1.String()] = localExitRoot.String()
+
+	// 使用 SMT 更新状态
+	if _, _, err := sdb.smt.SetStorage(ctx, logPrefix, accChanges, codeChanges, storageChanges); err != nil {
+		return err
+	}
+
+	// 同时使用 PlainStateWriter 写入底层状态
+	stateWriter := state.NewPlainStateWriter(sdb.tx, sdb.tx, blockNumber)
+	incarnation := uint64(1)
+	key := state.GLOBAL_EXIT_ROOT_POS_1
+	value := uint256.NewInt(0).SetBytes(localExitRoot.Bytes())
+	original := uint256.NewInt(0)
+
+	return stateWriter.WriteAccountStorage(state.GER_MANAGER_ADDRESS, incarnation, &key, original, value)
 }

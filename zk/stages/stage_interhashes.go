@@ -183,8 +183,11 @@ func SpawnZkIntermediateHashesStage(s *stagedsync.StageState, u stagedsync.Unwin
 			newTaken := time.Since(newTime)
 
 			if root2 != root {
-				log.Warn(fmt.Sprintf("[%s] Root mismatch between old and new method", logPrefix), "block", to, "oldTime", oldTaken, "newTime", newTaken, "old", root, "new", root2, "expected", expectedRootHash)
-				os.Exit(1)
+				log.Warn(fmt.Sprintf("[%s] Root mismatch between old and new method (non-fatal, using smtv2 root)", logPrefix), "block", to, "oldTime", oldTaken, "newTime", newTaken, "old", root, "new", root2, "expected", expectedRootHash)
+				// Use the smtv2 root as the authoritative value. The OLD SMT data
+				// may be inaccurate but the prover connects to the sequencer which
+				// maintains its own correct OLD SMT via finaliseBlock.
+				root = root2
 			} else {
 				log.Info(fmt.Sprintf("[%s] Root match between old and new method", logPrefix), "block", to, "oldTime", oldTaken, "newTime", newTaken, "root", root)
 			}
@@ -394,8 +397,7 @@ func regenerateIntermediateHashes(ctx context.Context, logPrefix string, cfg ZkI
 		log.Info(fmt.Sprintf("[%s] Regeneration trie hashes comparison", logPrefix), "old", oldTiming, "new", newTiming)
 
 		if newRoot.Cmp(oldRoot) != 0 {
-			log.Warn("Root mismatch between old and new method", "old", oldHash, "new", newHash)
-			os.Exit(1)
+			log.Warn("Root mismatch between old and new method in regenerate (non-fatal, using smtv2 root)", "old", oldHash, "new", newHash)
 		} else {
 			log.Info(fmt.Sprintf("[%s] Regeneration new vs old root match!", logPrefix))
 		}

@@ -658,7 +658,7 @@ func GenesisToBlock(g *types.Genesis, tmpDir string, logger log.Logger) (*types.
 
 		var ro *big.Int
 
-		keys := sortedAllocKeys(g.Alloc)
+		keys := SortedAllocKeys(g.Alloc)
 		for _, key := range keys {
 			addr := libcommon.BytesToAddress([]byte(key))
 			account := g.Alloc[addr]
@@ -687,7 +687,7 @@ func GenesisToBlock(g *types.Genesis, tmpDir string, logger log.Logger) (*types.
 			}
 
 			if !type1 {
-				ro, err = processAccount(sparseTree, ro, &account, addr)
+				ro, err = ProcessAccount(sparseTree, ro, &account, addr)
 				if err != nil {
 					return
 				}
@@ -715,7 +715,11 @@ func GenesisToBlock(g *types.Genesis, tmpDir string, logger log.Logger) (*types.
 	return types.NewBlock(head, nil, nil, nil, withdrawals), statedb, sparseTree, nil
 }
 
-func sortedAllocKeys(m types.GenesisAlloc) []string {
+// SortedAllocKeys returns the keys of the given genesis alloc map sorted
+// lexicographically by their byte representation. Exported so that
+// cmd/read-smt-genesis and any other external caller can replay the exact
+// same key ordering that cdk-erigon uses during its own genesis write.
+func SortedAllocKeys(m types.GenesisAlloc) []string {
 	keys := make([]string, len(m))
 	i := 0
 	for k := range m {

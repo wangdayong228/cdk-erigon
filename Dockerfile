@@ -9,7 +9,7 @@ ADD go.sum go.sum
 ADD erigon-lib/go.mod erigon-lib/go.mod
 ADD erigon-lib/go.sum erigon-lib/go.sum
 
-RUN go mod download
+RUN go env -w GOPROXY=https://goproxy.cn,direct && echo "EFFECTIVE_GOPROXY=$(go env GOPROXY)" && go mod download
 ADD . .
 
 RUN --mount=type=cache,target=/root/.cache \
@@ -21,6 +21,7 @@ RUN --mount=type=cache,target=/root/.cache \
 FROM docker.io/library/golang:1.25-alpine AS tools-builder
 RUN apk --no-cache add build-base linux-headers git bash ca-certificates libstdc++
 WORKDIR /app
+RUN go env -w GOPROXY=https://goproxy.cn,direct && echo "EFFECTIVE_GOPROXY=$(go env GOPROXY)"
 
 ADD Makefile Makefile
 ADD tools.go tools.go
